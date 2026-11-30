@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>My Video Library</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: friendly classroom tool, calm and tidy
+   IDEA: a shelf of labelled folder tabs, each holding a stack of video cards
+   PICTURE: the video grid itself, large, right under the tabs
+   COLOUR and TYPE: white ground, deep ink, tomato red accent; each tab has its own folder colour. Outfit + Inter
+   LAYOUT: header, folder tabs, admin toolbar (only in admin), video grid */
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#14151f);--panel:light-dark(#f4f5f9,#1e2030);--ink:light-dark(#1b1c2e,#eef0f8);
+ --mute:light-dark(#5b5e74,#a5a9c0);--line:light-dark(#dfe1ea,#33364a);--accent:#e8412c;--accent-ink:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.tab{font-family:Outfit,system-ui,sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;padding-top:28px}
+h1{font-size:clamp(30px,4.5vw,44px);line-height:1.05;margin:0;font-weight:800;text-wrap:balance}
+.btn{min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:600;display:inline-flex;align-items:center;gap:8px}
+.btn:hover{border-color:var(--ink)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.danger{color:#c42a17;border-color:#f0b9b0}
+.btn.small{min-height:36px;padding:4px 12px;font-size:14px}
+.btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:22px;border-bottom:3px solid var(--tabc,var(--accent))}
+.tab{min-height:48px;padding:10px 20px;border:0;border-radius:12px 12px 0 0;background:var(--panel);font-size:18px;font-weight:600;color:var(--mute);border-top:5px solid var(--c)}
+.tab[aria-selected=true]{background:var(--c);color:#fff}
+.tab.add{border-top-color:transparent;background:transparent;border:2px dashed var(--line);border-bottom:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:14px 16px;margin-top:16px;background:var(--panel);border-radius:12px}
+.bar .lbl{font-weight:600;margin-right:4px}
+.bar .sp{flex:1}
+.status{font-size:14px;color:var(--mute);min-height:22px;margin-top:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:22px;padding:22px 0 60px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 2px 10px rgb(0 0 0/.05)}
+.player{position:relative;aspect-ratio:16/9;background:#0e0f18}
+.player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.facade{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;background:#0e0f18 center/cover no-repeat;display:grid;place-items:center}
+.facade .play{width:72px;height:50px;border-radius:14px;background:var(--accent);display:grid;place-items:center;box-shadow:0 4px 18px rgb(0 0 0/.4);transition:transform .15s}
+.facade:hover .play{transform:scale(1.08)}
+.facade .pl{position:absolute;left:10px;bottom:10px;background:rgb(0 0 0/.7);color:#fff;font-size:13px;padding:2px 8px;border-radius:6px}
+.info{padding:14px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1}
+.info h2{font-size:19px;line-height:1.2;margin:0;font-weight:600}
+.note{color:var(--mute);font-size:15px;margin:0;white-space:pre-wrap}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:8px}
+.acts a{text-decoration:none}
+.empty{grid-column:1/-1;text-align:center;padding:70px 20px;border:2px dashed var(--line);border-radius:16px;color:var(--mute)}
+.empty strong{display:block;font-family:Outfit,sans-serif;font-size:24px;color:var(--ink);margin-bottom:6px}
+dialog{border:0;border-radius:16px;padding:0;width:min(560px,94vw);background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgb(0 0 0/.35)}
+dialog::backdrop{background:rgb(10 10 20/.55)}
+dialog form{padding:22px;display:flex;flex-direction:column;gap:14px}
+dialog h2{margin:0;font-size:24px}
+label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:15px}
+input,textarea,select{font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-weight:400;min-height:44px}
+textarea{min-height:90px;resize:vertical}
+.hint{font-size:13px;color:var(--mute);font-weight:400}
+.err{color:#c42a17;font-size:14px;min-height:20px;margin:0}
+.row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatches input{position:absolute;opacity:0;width:1px;height:1px}
+.swatches span{display:block;width:36px;height:36px;border-radius:50%;background:var(--c);border:3px solid transparent}
+.swatches input:checked+span{border-color:var(--ink)}
+.swatches input:focus-visible+span{outline:3px solid var(--accent);outline-offset:2px}
+@media(max-width:600px){.tab{font-size:16px;padding:8px 14px}.bar .sp{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="libTitle">My Video Library</h1>
+    <button class="btn" id="adminBtn" aria-pressed="false">🔒 Admin</button>
+  </header>
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Video pages"></nav>
+  <div class="bar" id="adminBar" hidden>
+    <span class="lbl" id="barLabel">This tab:</span>
+    <button class="btn primary small" id="addVideo">+ Add video</button>
+    <button class="btn small" id="renameTab">Rename / colour</button>
+    <button class="btn small" id="moveTabL" aria-label="Move tab left">◀</button>
+    <button class="btn small" id="moveTabR" aria-label="Move tab right">▶</button>
+    <button class="btn small danger" id="deleteTab">Delete tab</button>
+    <span class="sp"></span>
+    <button class="btn small" id="downloadPage" title="Saves a new copy of this page with all your videos built in">⬇ Save page file</button>
+    <button class="btn small" id="exportBtn">Export backup</button>
+    <button class="btn small" id="importBtn">Import backup</button>
+    <button class="btn small" id="settingsBtn">Settings</button>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+  </div>
+  <p class="status" id="status" role="status"></p>
+  <main class="grid" id="grid" role="tabpanel"></main>
+</div>
+
+<dialog id="videoDlg"><form method="dialog" id="videoForm">
+  <h2 id="videoDlgTitle">Add video</h2>
+  <label>YouTube link or embed code
+    <textarea id="vInput" placeholder="Paste from YouTube: Share → Embed → Copy, or just the video link"></textarea>
+    <span class="hint">Works with embed code, youtube.com/watch links, youtu.be links, Shorts, playlists, and links with a start time.</span>
+  </label>
+  <label>Title <input id="vTitle" placeholder="Filled in for you when possible"></label>
+  <label>Notes (optional) <textarea id="vNote" placeholder="What to watch for, which lesson it goes with…"></textarea></label>
+  <label>Tab <select id="vTab"></select></label>
+  <p class="err" id="vErr"></p>
+  <div class="row"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" id="vSave" value="save">Save video</button></div>
+</form></dialog>
+
+<dialog id="tabDlg"><form method="dialog" id="tabForm">
+  <h2 id="tabDlgTitle">New tab</h2>
+  <label>Tab name <input id="tName" maxlength="40" required></label>
+  <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-bottom:6px">Colour</legend><div class="swatches" id="swatches"></div></fieldset>
+  <p class="err" id="tErr"></p>
+  <div class="row"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save tab</button></div>
+</form></dialog>
+
+<dialog id="confirmDlg"><form method="dialog">
+  <h2 id="cTitle">Are you sure?</h2>
+  <p id="cText" style="margin:0"></p>
+  <div class="row"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="ok" id="cOk">Delete</button></div>
+</form></dialog>
+
+<dialog id="pinDlg"><form method="dialog" id="pinForm">
+  <h2>Admin PIN</h2>
+  <label>Enter PIN <input id="pinIn" type="password" inputmode="numeric" autocomplete="off"></label>
+  <p class="err" id="pinErr"></p>
+  <div class="row"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Unlock</button></div>
+</form></dialog>
+
+<dialog id="setDlg"><form method="dialog" id="setForm">
+  <h2>Settings</h2>
+  <label>Library title <input id="sTitle" maxlength="60"></label>
+  <label>Admin PIN (optional) <input id="sPin" type="password" inputmode="numeric" autocomplete="new-password" placeholder="Leave blank for no PIN">
+    <span class="hint">Keeps students from clicking into Admin by accident. It is a light lock, not real security: anyone with the file can read it.</span></label>
+  <div class="row"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save settings</button></div>
+</form></dialog>
+
+<script id="seed" type="application/json">{"title":"My Video Library","pin":"","tabs":[{"id":"music","name":"Music","color":"#e8412c","videos":[]},{"id":"math","name":"Math","color":"#2f6fdf","videos":[]},{"id":"study","name":"Study later","color":"#d99a00","videos":[]}]}</script>
+<script>
+{
+const PRISTINE = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+const KEY = 'videoLibrary.v1';
+const COLORS = ['#e8412c','#2f6fdf','#d99a00','#1d9a6c','#8a4fd8','#d63384','#0f8ea8','#5b5e74'];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+let data = JSON.parse($('seed').textContent);
+try { const saved = localStorage.getItem(KEY); if (saved) data = JSON.parse(saved); } catch (e) {}
+let admin = false, current = null, editing = null;
+
+function persist(msg) {
+  try { localStorage.setItem(KEY, JSON.stringify(data)); status(msg || 'Saved in this browser. Use “Save page file” to keep a copy you can move or upload.'); }
+  catch (e) { status('Could not save in this browser. Use “Save page file” or “Export backup” so you don’t lose changes.'); }
+}
+let stT; function status(t) { $('status').textContent = t; clearTimeout(stT); stT = setTimeout(() => $('status').textContent = '', 7000); }
+
+/* ---------- YouTube parsing ---------- */
+function toSeconds(t) {
+  if (!t) return 0; if (/^\d+$/.test(t)) return +t;
+  const m = t.match(/(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?/); return m ? (+m[1]||0)*3600 + (+m[2]||0)*60 + (+m[3]||0) : 0;
+}
+function parseYT(raw) {
+  let s = (raw || '').trim(); if (!s) return null;
+  const src = s.match(/src\s*=\s*["']([^"']+)["']/i); if (src) s = src[1];
+  s = s.replace(/&amp;/g, '&');
+  if (/^[\w-]{11}$/.test(s)) return { vid: s, list: '', start: 0 };
+  let u; try { u = new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s.replace(/^\/\//, '')); } catch (e) { return null; }
+  const host = u.hostname.replace(/^(www|m|music)\./, '');
+  let vid = '', list = u.searchParams.get('list') || '';
+  if (host === 'youtu.be') vid = u.pathname.split('/')[1] || '';
+  else if (/^youtube(-nocookie)?\.com$/.test(host)) {
+    if (u.pathname === '/watch') vid = u.searchParams.get('v') || '';
+    else { const p = u.pathname.match(/^\/(embed|shorts|live|v)\/([\w-]+)/); if (p && p[2] !== 'videoseries') vid = p[2]; }
+  } else return null;
+  if (vid && !/^[\w-]{11}$/.test(vid)) vid = '';
+  if (list && !/^[\w-]+$/.test(list)) list = '';
+  if (!vid && !list) return null;
+  return { vid, list, start: toSeconds(u.searchParams.get('t') || u.searchParams.get('start')) };
+}
+function params(v, extra) {
+  const p = new URLSearchParams(); if (v.list) p.set('list', v.list); if (v.start) p.set('start', v.start);
+  Object.entries(extra || {}).forEach(([k, x]) => p.set(k, x)); const q = p.toString(); return q ? '?' + q : '';
+}
+const embedPath = v => v.vid ? v.vid : 'videoseries';
+const playerSrc = v => 'https://www.youtube-nocookie.com/embed/' + embedPath(v) + params(v, { autoplay: 1, rel: 0 });
+const embedCode = v => '<iframe width="560" height="315" src="https://www.youtube.com/embed/' + embedPath(v) + params(v) + '" title="' + esc(v.title || 'YouTube video player') + '" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>';
+const watchUrl = v => v.vid ? 'https://www.youtube.com/watch?v=' + v.vid + (v.list ? '&list=' + v.list : '') + (v.start ? '&t=' + v.start + 's' : '') : 'https://www.youtube.com/playlist?list=' + v.list;
+async function fetchTitle(v) {
+  try { const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(watchUrl(v))); if (r.ok) return (await r.json()).title || ''; } catch (e) {}
+  return '';
+}
+
+/* ---------- Rendering ---------- */
+function tabById(id) { return data.tabs.find(t => t.id === id); }
+function render() {
+  document.title = data.title; $('libTitle').textContent = data.title;
+  if (!tabById(current)) current = (tabById(location.hash.slice(1)) || data.tabs[0] || {}).id || null;
+  const tab = tabById(current);
+  $('tabs').style.setProperty('--tabc', tab ? tab.color : 'var(--line)');
+  $('tabs').innerHTML = data.tabs.map(t =>
+    `<button class="tab" role="tab" style="--c:${esc(t.color)}" data-tab="${esc(t.id)}" aria-selected="${t.id === current}">${esc(t.name)} <span style="opacity:.75;font-size:14px">${t.videos.length}</span></button>`
+  ).join('') + (admin ? '<button class="tab add" id="newTab">+ New tab</button>' : '');
+  $('adminBar').hidden = !admin;
+  $('adminBtn').textContent = admin ? '✓ Done editing' : '🔒 Admin';
+  $('adminBtn').classList.toggle('on', admin); $('adminBtn').setAttribute('aria-pressed', admin);
+  ['addVideo','renameTab','moveTabL','moveTabR','deleteTab'].forEach(id => $(id).disabled = !tab);
+  $('barLabel').textContent = tab ? 'Tab “' + tab.name + '”:' : 'No tabs yet:';
+  if (!tab) { $('grid').innerHTML = `<div class="empty"><strong>No tabs yet</strong>${admin ? 'Click “+ New tab” to make one.' : 'Turn on Admin to make a tab.'}</div>`; return; }
+  if (!tab.videos.length) { $('grid').innerHTML = `<div class="empty"><strong>No videos in ${esc(tab.name)} yet</strong>${admin ? 'Click “+ Add video” and paste a YouTube link or embed code.' : 'Click Admin, then “+ Add video”.'}</div>`; return; }
+  $('grid').innerHTML = tab.videos.map((v, i) => `
+    <article class="card">
+      <div class="player" id="p-${esc(v.id)}">
+        <button class="facade" data-play="${esc(v.id)}" aria-label="Play ${esc(v.title)}" ${v.vid ? `style="background-image:url('https://i.ytimg.com/vi/${esc(v.vid)}/hqdefault.jpg')"` : ''}>
+          <span class="play"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l14 8-14 8z" fill="#fff"/></svg></span>
+          ${v.list ? '<span class="pl">Playlist</span>' : ''}${v.start ? `<span class="pl" style="left:auto;right:10px">Starts ${Math.floor(v.start/60)}:${String(v.start%60).padStart(2,'0')}</span>` : ''}
+        </button>
+      </div>
+      <div class="info">
+        <h2>${esc(v.title || 'Untitled video')}</h2>
+        ${v.note ? `<p class="note">${esc(v.note)}</p>` : ''}
+        <div class="acts">
+          <button class="btn small" data-copy="${esc(v.id)}">Copy embed code</button>
+          <a class="btn small" href="${esc(watchUrl(v))}" target="_blank" rel="noopener">Open on YouTube ↗</a>
+          ${admin ? `
+          <button class="btn small" data-edit="${esc(v.id)}">Edit</button>
+          <button class="btn small" data-up="${i}" aria-label="Move earlier" ${i === 0 ? 'disabled' : ''}>↑</button>
+          <button class="btn small" data-down="${i}" aria-label="Move later" ${i === tab.videos.length - 1 ? 'disabled' : ''}>↓</button>
+          <button class="btn small danger" data-del="${esc(v.id)}">Delete</button>` : ''}
+        </div>
+      </div>
+    </article>`).join('');
+}
+function selectTab(id) { current = id; try { history.replaceState(null, '', '#' + id); } catch (e) {} render(); }
+
+/* ---------- Dialog helpers ---------- */
+function confirmBox(title, text, okLabel) {
+  return new Promise(res => {
+    $('cTitle').textContent = title; $('cText').textContent = text; $('cOk').textContent = okLabel || 'Delete';
+    const d = $('confirmDlg'); d.returnValue = ''; d.showModal();
+    d.addEventListener('close', () => res(d.returnValue === 'ok'), { once: true });
+  });
+}
+function openTabDlg(tab) {
+  editing = tab ? tab.id : null;
+  $('tabDlgTitle').textContent = tab ? 'Rename tab' : 'New tab';
+  $('tName').value = tab ? tab.name : ''; $('tErr').textContent = '';
+  const col = tab ? tab.color : COLORS[data.tabs.length % COLORS.length];
+  $('swatches').innerHTML = COLORS.map((c, i) => `<label><input type="radio" name="tc" value="${c}" ${c === col ? 'checked' : ''} aria-label="Colour ${i + 1}"><span style="--c:${c}"></span></label>`).join('');
+  $('tabDlg').showModal(); $('tName').focus();
+}
+function openVideoDlg(v) {
+  editing = v ? v.id : null;
+  $('videoDlgTitle').textContent = v ? 'Edit video' : 'Add video';
+  $('vInput').value = v ? watchUrl(v) : ''; $('vTitle').value = v ? v.title : ''; $('vNote').value = v ? v.note : '';
+  $('vTab').innerHTML = data.tabs.map(t => `<option value="${esc(t.id)}" ${t.id === current ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+  $('vErr').textContent = ''; $('videoDlg').showModal(); $('vInput').focus();
+}
+function findVideo(id) { for (const t of data.tabs) { const i = t.videos.findIndex(v => v.id === id); if (i > -1) return { t, i, v: t.videos[i] }; } return null; }
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) {
+    const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e2) {} ta.remove(); return ok;
+  }
+}
+function download(name, text, type) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function slug(name) {
+  let base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'tab', s = base, n = 2;
+  while (tabById(s)) s = base + '-' + n++; return s;
+}
+
+/* ---------- Events ---------- */
+$('tabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-tab]'); if (b) return selectTab(b.dataset.tab);
+  if (e.target.closest('#newTab')) openTabDlg(null);
+});
+$('tabs').addEventListener('keydown', e => {
+  if (!['ArrowLeft','ArrowRight'].includes(e.key)) return;
+  const i = data.tabs.findIndex(t => t.id === current), n = data.tabs.length; if (n < 2) return;
+  selectTab(data.tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + n) % n].id);
+  document.querySelector(`[data-tab="${CSS.escape(current)}"]`)?.focus();
+});
+$('grid').addEventListener('click', async e => {
+  const el = e.target.closest('button'); if (!el) return; const tab = tabById(current);
+  if (el.dataset.play) {
+    const f = findVideo(el.dataset.play); if (!f) return;
+    const ifr = document.createElement('iframe');
+    ifr.src = playerSrc(f.v); ifr.title = f.v.title || 'YouTube video player';
+    ifr.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+    ifr.referrerPolicy = 'strict-origin-when-cross-origin'; ifr.allowFullscreen = true;
+    el.replaceWith(ifr);
+  } else if (el.dataset.copy) {
+    const f = findVideo(el.dataset.copy); const ok = await copyText(embedCode(f.v));
+    status(ok ? 'Embed code copied. Paste it into Canvas (HTML editor), PowerPoint, or Word.' : 'Could not copy automatically. Your browser blocked the clipboard.');
+  } else if (el.dataset.edit) openVideoDlg(findVideo(el.dataset.edit).v);
+  else if (el.dataset.up || el.dataset.down) {
+    const i = +(el.dataset.up ?? el.dataset.down), j = el.dataset.up ? i - 1 : i + 1;
+    [tab.videos[i], tab.videos[j]] = [tab.videos[j], tab.videos[i]]; persist('Order saved.'); render();
+  } else if (el.dataset.del) {
+    const f = findVideo(el.dataset.del);
+    if (await confirmBox('Delete this video?', '“' + (f.v.title || 'Untitled video') + '” will be removed from ' + f.t.name + '.')) {
+      f.t.videos.splice(f.i, 1); persist('Video deleted.'); render();
+    }
+  }
+});
+$('adminBtn').addEventListener('click', () => {
+  if (admin) { admin = false; render(); return; }
+  if (data.pin) { $('pinIn').value = ''; $('pinErr').textContent = ''; $('pinDlg').showModal(); return; }
+  admin = true; render();
+});
+$('pinForm').addEventListener('submit', e => {
+  if (e.submitter?.value !== 'ok') return;
+  if ($('pinIn').value !== data.pin) { e.preventDefault(); $('pinErr').textContent = 'That PIN doesn’t match.'; return; }
+  admin = true; render();
+});
+$('addVideo').addEventListener('click', () => openVideoDlg(null));
+$('vInput').addEventListener('change', async () => {
+  const p = parseYT($('vInput').value);
+  $('vErr').textContent = p || !$('vInput').value.trim() ? '' : 'That doesn’t look like a YouTube link or embed code.';
+  if (p && !$('vTitle').value.trim()) { const t = await fetchTitle(p); if (t && !$('vTitle').value.trim()) $('vTitle').value = t; }
+});
+$('videoForm').addEventListener('submit', async e => {
+  if (e.submitter?.value !== 'save') return;
+  e.preventDefault();
+  const p = parseYT($('vInput').value);
+  if (!p) { $('vErr').textContent = 'Paste a YouTube link or the embed code from YouTube’s Share → Embed.'; return; }
+  let title = $('vTitle').value.trim(); if (!title) { $('vSave').disabled = true; title = await fetchTitle(p); $('vSave').disabled = false; }
+  const dest = tabById($('vTab').value) || tabById(current);
+  const rec = { id: editing || uid(), vid: p.vid, list: p.list, start: p.start, title, note: $('vNote').value.trim() };
+  if (editing) { const f = findVideo(editing); if (f.t === dest) f.t.videos[f.i] = rec; else { f.t.videos.splice(f.i, 1); dest.videos.push(rec); } }
+  else dest.videos.push(rec);
+  $('videoDlg').close(); persist(editing ? 'Video updated.' : 'Video added to ' + dest.name + '.');
+  if (dest.id !== current) selectTab(dest.id); else render();
+});
+$('renameTab').addEventListener('click', () => openTabDlg(tabById(current)));
+$('tabForm').addEventListener('submit', e => {
+  if (e.submitter?.value !== 'save') return;
+  const name = $('tName').value.trim(); if (!name) { e.preventDefault(); $('tErr').textContent = 'Give the tab a name.'; return; }
+  const color = document.querySelector('input[name=tc]:checked')?.value || COLORS[0];
+  if (editing) { const t = tabById(editing); t.name = name; t.color = color; persist('Tab renamed.'); render(); }
+  else { const id = slug(name); data.tabs.push({ id, name, color, videos: [] }); persist('Tab “' + name + '” created.'); selectTab(id); }
+});
+$('deleteTab').addEventListener('click', async () => {
+  const t = tabById(current); if (!t) return;
+  const n = t.videos.length;
+  if (await confirmBox('Delete the “' + t.name + '” tab?', n ? 'Its ' + n + ' video' + (n > 1 ? 's' : '') + ' will be deleted too. Tip: move videos to another tab first with Edit.' : 'This tab is empty.', 'Delete tab')) {
+    data.tabs = data.tabs.filter(x => x !== t); current = null; persist('Tab deleted.'); render();
+  }
+});
+function moveTab(d) {
+  const i = data.tabs.findIndex(t => t.id === current), j = i + d; if (j < 0 || j >= data.tabs.length) return;
+  [data.tabs[i], data.tabs[j]] = [data.tabs[j], data.tabs[i]]; persist('Tab order saved.'); render();
+}
+$('moveTabL').addEventListener('click', () => moveTab(-1));
+$('moveTabR').addEventListener('click', () => moveTab(1));
+$('settingsBtn').addEventListener('click', () => { $('sTitle').value = data.title; $('sPin').value = data.pin; $('setDlg').showModal(); });
+$('setForm').addEventListener('submit', e => {
+  if (e.submitter?.value !== 'save') return;
+  data.title = $('sTitle').value.trim() || 'My Video Library'; data.pin = $('sPin').value; persist('Settings saved.'); render();
+});
+$('downloadPage').addEventListener('click', () => {
+  const json = JSON.stringify(data).replace(/</g, '\\u003c');
+  const html = PRISTINE.replace(/(<script id="seed" type="application\/json">)[\s\S]*?(<\/script>)/, (m, a, b) => a + json + b);
+  const name = (data.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'video-library') + '.html';
+  download(name, html, 'text/html'); status('Page file saved as ' + name + '. Upload or open that file; your videos are built into it.');
+});
+$('exportBtn').addEventListener('click', () => { download('video-library-backup.json', JSON.stringify(data, null, 2), 'application/json'); status('Backup downloaded.'); });
+$('importBtn').addEventListener('click', () => $('importFile').click());
+$('importFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!Array.isArray(d.tabs)) throw 0;
+    d.tabs = d.tabs.filter(t => t && t.id && t.name).map(t => ({ id: String(t.id), name: String(t.name), color: COLORS.includes(t.color) ? t.color : COLORS[0],
+      videos: (t.videos || []).map(v => ({ id: String(v.id || uid()), vid: /^[\w-]{11}$/.test(v.vid) ? v.vid : '', list: /^[\w-]*$/.test(v.list || '') ? (v.list || '') : '', start: +v.start || 0, title: String(v.title || ''), note: String(v.note || '') })).filter(v => v.vid || v.list) }));
+    if (!(await confirmBox('Replace everything with this backup?', 'Your current tabs and videos will be replaced by the ' + d.tabs.length + ' tab(s) in the file.', 'Replace'))) return;
+    data = { title: String(d.title || 'My Video Library'), pin: String(d.pin || ''), tabs: d.tabs }; current = null; persist('Backup imported.'); render();
+  } catch (err) { status('That file isn’t a video library backup.'); }
+});
+window.addEventListener('hashchange', () => { if (tabById(location.hash.slice(1))) { current = location.hash.slice(1); render(); } });
+render();
+}
+</script>
+</body>
+</html>
