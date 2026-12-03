@@ -73,9 +73,11 @@ input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--sodium)}
     <button type="button" data-preset="rush">Rush hour</button>
     <button type="button" data-preset="under">Under my voice</button>
     <button type="button" data-preset="hero">Hero (cinematic)</button>
+    <button type="button" data-preset="danger">Danger (tense)</button>
   </div>
 
-  <div class="tempo fader"><label for="f-bpm">Tempo</label><output id="o-bpm" for="f-bpm">76 BPM</output><input type="range" id="f-bpm" min="60" max="140" step="1" value="76"><small>Slow and moody on the left. Push right to pick up the pace and draw attention.</small></div>
+  <div class="tempo fader"><label for="f-bpm">Tempo</label><output id="o-bpm" for="f-bpm">76 BPM</output><input type="range" id="f-bpm" min="60" max="180" step="1" value="76"><small>Slow and moody on the left. Push right to pick up the pace and draw attention.</small></div>
+  <div class="tempo fader"><label for="f-ten">Tension</label><output id="o-ten" for="f-ten">0%</output><input type="range" id="f-ten" min="0" max="100" step="1" value="0"><small>Adds a heartbeat, a ticking clock, clashing strings, darker chords and huge braam hits. Push it up to make it scary.</small></div>
 
   <div class="desk" id="desk"></div>
 
@@ -102,7 +104,8 @@ const PRESETS={
   rain:{master:70,street:40,rain:70,beat:30,bass:40,keys:50,events:25,grit:35,lead:60},
   rush:{master:70,street:85,rain:10,beat:55,bass:55,keys:20,events:65,grit:25,lead:55},
   under:{master:40,street:45,rain:20,beat:25,bass:35,keys:20,events:20,grit:20,lead:30},
-  hero:{master:80,street:30,rain:15,beat:75,bass:70,keys:70,events:25,grit:10,lead:65}
+  hero:{master:80,street:30,rain:15,beat:75,bass:70,keys:70,events:25,grit:10,lead:65},
+  danger:{master:85,street:25,rain:20,beat:80,bass:80,keys:70,events:35,grit:15,lead:45}
 };
 const vals={}; LAYERS.forEach(l=>vals[l.id]=l.def);
 try{const s=JSON.parse(localStorage.getItem("gss.mix")||"null"); if(s) Object.assign(vals,s)}catch(e){}
@@ -112,7 +115,7 @@ desk.innerHTML=LAYERS.map(l=>`<div class="fader ${l.id==="master"?"master":""}">
 function setVal(id,v){vals[id]=v;document.getElementById("f-"+id).value=v;document.getElementById("o-"+id).textContent=v+"%";applyGain(id);try{localStorage.setItem("gss.mix",JSON.stringify(vals))}catch(e){}}
 LAYERS.forEach(l=>{document.getElementById("f-"+l.id).oninput=e=>{setVal(l.id,+e.target.value);markPreset(null)}});
 function markPreset(p){document.querySelectorAll("[data-preset]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.preset===p)))}
-document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{const P=PRESETS[b.dataset.preset];Object.keys(P).forEach(k=>setVal(k,P[k]));markPreset(b.dataset.preset);if(typeof setCine==="function")setCine(b.dataset.preset==="hero")});
+document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{const P=PRESETS[b.dataset.preset];Object.keys(P).forEach(k=>setVal(k,P[k]));markPreset(b.dataset.preset);const pr=b.dataset.preset;if(typeof setCine==="function")setCine(pr==="hero"||pr==="danger");if(typeof setTension==="function"){setTension(pr==="danger"?80:pr==="hero"?15:0);if(pr==="danger"){bpmIn.value=124;bpmIn.oninput({target:bpmIn})}}});
 
 /* ---------- audio graph ---------- */
 let ctx=null, bus={}, master, analyser, reverb, delay, running=false, timer=null, startedAt=0, wake=null;
@@ -212,10 +215,36 @@ try{cine=localStorage.getItem("gss.cine")==="1"}catch(e){}
 const CPROG=[{root:33,chord:[57,60,64]},{root:29,chord:[53,57,60]},{root:36,chord:[55,60,64]},{root:31,chord:[55,59,62]}]; // Am F C G
 function ens(t,f,dur,vel,atk,dest,cut,n){const g=ctx.createGain(),lp=ctx.createBiquadFilter();lp.type="lowpass";lp.frequency.setValueAtTime(cut*.5,t);lp.frequency.linearRampToValueAtTime(cut,t+Math.max(.02,atk));lp.Q.value=.7;
   g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(vel,t+atk);g.gain.setValueAtTime(vel,t+Math.max(atk,dur-.05));g.gain.exponentialRampToValueAtTime(.0001,t+dur+.25);
-  for(let i=0;i<n;i++){const o=ctx.createOscillator();o.type="sawtooth";o.frequency.value=f;o.detune.value=(i-(n-1)/2)*9;o.connect(lp);o.start(t);o.stop(t+dur+.3)}
+  const L=ctx.createStereoPanner(),Rr=ctx.createStereoPanner();L.pan.value=-.45;Rr.pan.value=.45;L.connect(lp);Rr.connect(lp);
+  for(let i=0;i<n;i++){const o=ctx.createOscillator();o.type="sawtooth";o.frequency.value=f;o.detune.value=(i-(n-1)/2)*8;o.connect(i%2?L:Rr);o.start(t);o.stop(t+dur+.3)}
   lp.connect(g);g.connect(dest);const sv=ctx.createGain();sv.gain.value=.5;g.connect(sv);sv.connect(reverb);return g}
-function strings(t,m,dur,vel,atk){ens(t,mtof(m),dur,vel,atk,bus.keys,3200,4)}
-function brass(t,m,dur,vel){const g=ens(t,mtof(m),dur,vel,Math.min(.35,dur*.4),bus.bass,2400,3)}
+function strings(t,m,dur,vel,atk){ens(t,mtof(m),dur,vel,atk,bus.keys,3400,6)}
+function brass(t,m,dur,vel){ens(t,mtof(m),dur,vel,Math.min(.35,dur*.4),bus.bass,2400,4);
+  const o=ctx.createOscillator();o.type="sine";o.frequency.value=mtof(m)/2;const g=ctx.createGain();g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(vel*1.2,t+.08);g.gain.setValueAtTime(vel*1.2,t+Math.max(.1,dur-.05));g.gain.exponentialRampToValueAtTime(.0001,t+dur+.2);o.connect(g);g.connect(bus.bass);o.start(t);o.stop(t+dur+.3)}
+/* ---------- tension ---------- */
+let TEN=0;try{const v=+localStorage.getItem("gss.ten");if(v>=0&&v<=100)TEN=v}catch(e){}
+const DARK=[{root:33,chord:[57,60,64]},{root:34,chord:[58,62,65]},{root:33,chord:[57,60,64]},{root:28,chord:[56,59,64]}]; // Am Bb Am E
+function progFor(bar){const base=cine?CPROG:PROG;return TEN>=50?DARK[bar%4]:base[bar%4]}
+function heart(t,v){[0,.2].forEach((d,i)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(70,t+d);o.frequency.exponentialRampToValueAtTime(38,t+d+.15);env(g,t+d,.004,v*(i?.7:1),.22);o.connect(g);g.connect(bus.beat);o.start(t+d);o.stop(t+d+.3)})}
+function tick(t,v){const o=ctx.createOscillator();o.type="square";o.frequency.value=2400;const hp=ctx.createBiquadFilter();hp.type="highpass";hp.frequency.value=1800;const g=ctx.createGain();env(g,t,.0005,v,.02);o.connect(hp);hp.connect(g);g.connect(bus.beat);o.start(t);o.stop(t+.04)}
+function tremolo(t,m,dur,vel){const f=mtof(m),g=ctx.createGain(),am=ctx.createGain(),lf=ctx.createOscillator();lf.frequency.value=11;const lg=ctx.createGain();lg.gain.value=.5;lf.connect(lg);lg.connect(am.gain);am.gain.value=.5;
+  g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(vel,t+dur*.6);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  [0,-10,10].forEach(d=>{const o=ctx.createOscillator();o.type="sawtooth";o.frequency.value=f;o.detune.value=d;o.connect(am);o.start(t);o.stop(t+dur+.05)});
+  const bp=ctx.createBiquadFilter();bp.type="highpass";bp.frequency.value=900;am.connect(bp);bp.connect(g);g.connect(bus.keys);const sv=ctx.createGain();sv.gain.value=.6;g.connect(sv);sv.connect(reverb);lf.start(t);lf.stop(t+dur+.05)}
+function braam(t,root){const g=ctx.createGain(),lp=ctx.createBiquadFilter(),sh=shaper(8);lp.type="lowpass";lp.Q.value=4;lp.frequency.setValueAtTime(150,t);lp.frequency.exponentialRampToValueAtTime(1600,t+.5);lp.frequency.exponentialRampToValueAtTime(300,t+3);
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(.55,t+.08);g.gain.exponentialRampToValueAtTime(.0001,t+3.4);
+  [root,root+12,root+13,root+19].forEach((m,i)=>[-12,0,12].forEach(d=>{const o=ctx.createOscillator();o.type="sawtooth";o.frequency.value=mtof(m);o.detune.value=d+(i===2?0:0);o.connect(sh);o.start(t);o.stop(t+3.5)}));
+  sh.connect(lp);lp.connect(g);g.connect(bus.bass);const sv=ctx.createGain();sv.gain.value=.9;g.connect(sv);sv.connect(reverb)}
+function tensionStep(s,bar,t,P){const T=TEN/100; if(T<=.05) return;
+  if(T>.15&&s%4===0) heart(t,.35+T*.5);
+  if(T>.35&&s%2===0) tick(t,.04+T*.08);
+  if(T>.3&&s===0) tremolo(t,P.chord[2]+13,STEP*16,.05+T*.1);
+  if(T>.55&&s===0&&bar%2===0) brass(t,P.root+6+12,STEP*30,.08+T*.1);
+  if(T>.5&&s===0&&bar%8===0) braam(t,P.root);
+  if(T>.7&&s===8&&bar%4===3) braam(t,P.root+1);
+}
+function setTension(v){TEN=v;const i=document.getElementById("f-ten");i.value=v;document.getElementById("o-ten").textContent=v+"%";try{localStorage.setItem("gss.ten",v)}catch(e){}}
+document.getElementById("f-ten").oninput=e=>setTension(+e.target.value);
 function hornLead(t,f,dur,from){const g=ctx.createGain(),lp=ctx.createBiquadFilter();lp.type="lowpass";lp.frequency.setValueAtTime(700,t);lp.frequency.linearRampToValueAtTime(2600,t+.18);lp.Q.value=1.2;
   const vib=ctx.createOscillator();vib.frequency.value=5;const vd=ctx.createGain();vd.gain.setValueAtTime(0,t);vd.gain.linearRampToValueAtTime(10,t+.4);vib.connect(vd);
   [0,-7,7,1200].forEach((det,i)=>{const o=ctx.createOscillator();o.type=i===3?"triangle":"sawtooth";if(from){o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(f,t+.06)}else o.frequency.value=f;o.detune.value=det;vd.connect(o.detune);const og=ctx.createGain();og.gain.value=i===3?.25:.33;o.connect(og);og.connect(lp);o.start(t);o.stop(t+dur+.4)});
@@ -230,7 +259,7 @@ function boom(t){const o=ctx.createOscillator(),g=ctx.createGain(),sh=shaper(4);
 function riser(t,dur){const n=ctx.createBufferSource();n.buffer=WHITE;n.loop=true;const bp=ctx.createBiquadFilter();bp.type="bandpass";bp.Q.value=2;bp.frequency.setValueAtTime(300,t);bp.frequency.exponentialRampToValueAtTime(6000,t+dur);
   const g=ctx.createGain();g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(.35,t+dur);g.gain.linearRampToValueAtTime(0,t+dur+.03);n.connect(bp);bp.connect(g);g.connect(bus.keys);const sv=ctx.createGain();sv.gain.value=.4;g.connect(sv);sv.connect(reverb);n.start(t,rnd(0,3));n.stop(t+dur+.05)}
 const TAIKO=[1,0,0,1, 0,0,1,0, 1,0,0,0, 1,0,1,1];
-function cineStep(s,bar,t){const P=CPROG[bar%4], sb=bar%32, ph=Math.floor(sb/8), b8=sb%8;
+function cineStep(s,bar,t){const P=progFor(bar), sb=bar%32, ph=Math.floor(sb/8), b8=sb%8;
   if(s===0&&b8===0) boom(t);
   if(s===0&&b8===6) riser(t,STEP*32);
   if(b8===7&&s>=8) snare(t);
@@ -252,7 +281,7 @@ document.getElementById("cine").onclick=()=>setCine(!cine);
 
 /* ---------- song ---------- */
 let BPM=76, STEP=60/BPM/4;
-try{const b=+localStorage.getItem("gss.bpm");if(b>=60&&b<=140){BPM=b;STEP=60/BPM/4}}catch(e){}
+try{const b=+localStorage.getItem("gss.bpm");if(b>=60&&b<=180){BPM=b;STEP=60/BPM/4}}catch(e){}
 const bpmIn=document.getElementById("f-bpm"),bpmOut=document.getElementById("o-bpm");bpmIn.value=BPM;bpmOut.textContent=BPM+" BPM";
 bpmIn.oninput=e=>{BPM=+e.target.value;STEP=60/BPM/4;bpmOut.textContent=BPM+" BPM";if(ctx)delay.delayTime.setTargetAtTime(60/BPM*.75,ctx.currentTime,.2);try{localStorage.setItem("gss.bpm",BPM)}catch(e){}};
 const mtof=m=>440*Math.pow(2,(m-69)/12);
@@ -263,8 +292,9 @@ const KICK=[1,0,0,0, 0,0,0,1, 0,0,1,0, 0,0,0,0], SNARE=[0,0,0,0, 1,0,0,0, 0,0,0,
 let step=0, nextT=0, nextCar=0, nextHorn=0, nextSiren=0, nextDrip=0;
 const LOOK=1.6;
 function schedule(){const end=ctx.currentTime+LOOK;
-  while(nextT<end){const s=step%16, bar=Math.floor(step/16), sec=Math.floor(bar/8)%4, P=cine?CPROG[bar%4]:PROG[bar%4];
+  while(nextT<end){const s=step%16, bar=Math.floor(step/16), sec=Math.floor(bar/8)%4, P=progFor(bar);
     const swing=(s%2&&!cine)?STEP*.18:0, t=nextT+swing;
+    tensionStep(s,bar,t,P);
     if(cine) cineStep(s,bar,t); else {
     const fill=sec!==0||bar>=4; // beat enters after 4 bars
     if(fill){ if(KICK[s]||(s===14&&Math.random()<.25)) kick(t); if(SNARE[s]) snare(t); if(s%2===0) hat(t,s%4===0?.16:.09); else if(Math.random()<.18) hat(t,.05) }
@@ -331,5 +361,6 @@ function draw(){
   requestAnimationFrame(draw)}
 requestAnimationFrame(draw);
 setCine(cine);
+setTension(TEN);
 </script>
 </body></html>
