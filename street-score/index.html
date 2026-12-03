@@ -26,7 +26,7 @@ button{font:600 .95rem var(--f-body);border-radius:4px;cursor:pointer;border:1px
 button:hover{border-color:var(--fog)}
 button:focus-visible,input:focus-visible{outline:2px solid var(--sodium);outline-offset:2px}
 #play{background:var(--sodium);color:#1a1206;border-color:var(--sodium);font-family:var(--f-display);font-weight:900;font-size:1.35rem;letter-spacing:.06em;text-transform:uppercase;padding:10px 26px;min-width:150px}
-#melody[aria-pressed="true"]{border-color:var(--sodium);color:var(--sodium)}
+#melody[aria-pressed="true"],#cine[aria-pressed="true"]{border-color:var(--sodium);color:var(--sodium)}
 #play.on{background:transparent;color:var(--sodium)}
 .clock{font:600 1.5rem var(--f-mono);font-variant-numeric:tabular-nums;color:var(--chalk);margin-left:auto}
 .status{font:400 .8rem var(--f-mono);color:var(--fog);width:100%}
@@ -62,6 +62,7 @@ input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--sodium)}
     <button id="play" type="button">Start</button>
     <button id="fade" type="button" disabled>Fade out 10s</button>
     <button id="melody" type="button" aria-pressed="false">🎷 Melody: off</button>
+    <button id="cine" type="button" aria-pressed="false">🎬 Cinematic: off</button>
     <div class="clock" id="clock" aria-live="off">00:00</div>
     <div class="status" id="status">Press Start, then switch to PowerPoint. It plays until you press Stop or Fade out.</div>
   </div>
@@ -71,6 +72,7 @@ input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--sodium)}
     <button type="button" data-preset="rain">Rainy night</button>
     <button type="button" data-preset="rush">Rush hour</button>
     <button type="button" data-preset="under">Under my voice</button>
+    <button type="button" data-preset="hero">Hero (cinematic)</button>
   </div>
 
   <div class="tempo fader"><label for="f-bpm">Tempo</label><output id="o-bpm" for="f-bpm">76 BPM</output><input type="range" id="f-bpm" min="60" max="140" step="1" value="76"><small>Slow and moody on the left. Push right to pick up the pace and draw attention.</small></div>
@@ -99,7 +101,8 @@ const PRESETS={
   alley:{master:70,street:60,rain:25,beat:45,bass:50,keys:35,events:40,grit:30,lead:55},
   rain:{master:70,street:40,rain:70,beat:30,bass:40,keys:50,events:25,grit:35,lead:60},
   rush:{master:70,street:85,rain:10,beat:55,bass:55,keys:20,events:65,grit:25,lead:55},
-  under:{master:40,street:45,rain:20,beat:25,bass:35,keys:20,events:20,grit:20,lead:30}
+  under:{master:40,street:45,rain:20,beat:25,bass:35,keys:20,events:20,grit:20,lead:30},
+  hero:{master:80,street:30,rain:15,beat:75,bass:70,keys:70,events:25,grit:10,lead:65}
 };
 const vals={}; LAYERS.forEach(l=>vals[l.id]=l.def);
 try{const s=JSON.parse(localStorage.getItem("gss.mix")||"null"); if(s) Object.assign(vals,s)}catch(e){}
@@ -109,7 +112,7 @@ desk.innerHTML=LAYERS.map(l=>`<div class="fader ${l.id==="master"?"master":""}">
 function setVal(id,v){vals[id]=v;document.getElementById("f-"+id).value=v;document.getElementById("o-"+id).textContent=v+"%";applyGain(id);try{localStorage.setItem("gss.mix",JSON.stringify(vals))}catch(e){}}
 LAYERS.forEach(l=>{document.getElementById("f-"+l.id).oninput=e=>{setVal(l.id,+e.target.value);markPreset(null)}});
 function markPreset(p){document.querySelectorAll("[data-preset]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.preset===p)))}
-document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{const P=PRESETS[b.dataset.preset];Object.keys(P).forEach(k=>setVal(k,P[k]));markPreset(b.dataset.preset)});
+document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{const P=PRESETS[b.dataset.preset];Object.keys(P).forEach(k=>setVal(k,P[k]));markPreset(b.dataset.preset);if(typeof setCine==="function")setCine(b.dataset.preset==="hero")});
 
 /* ---------- audio graph ---------- */
 let ctx=null, bus={}, master, analyser, reverb, delay, running=false, timer=null, startedAt=0, wake=null;
@@ -133,9 +136,10 @@ let WHITE,BROWN;
 function build(){
   ctx=new (window.AudioContext||window.webkitAudioContext)();
   master=ctx.createGain(); master.gain.value=0;
-  const comp=ctx.createDynamicsCompressor(); comp.threshold.value=-16; comp.ratio.value=4;
+  const comp=ctx.createDynamicsCompressor(); comp.threshold.value=-22; comp.ratio.value=5; comp.knee.value=8; comp.attack.value=.01; comp.release.value=.2;
+  const makeup=ctx.createGain(); makeup.gain.value=2.0; const lim=ctx.createDynamicsCompressor(); lim.threshold.value=-2; lim.knee.value=0; lim.ratio.value=20; lim.attack.value=.002; lim.release.value=.08;
   analyser=ctx.createAnalyser(); analyser.fftSize=512; analyser.smoothingTimeConstant=.82;
-  master.connect(comp); comp.connect(analyser); analyser.connect(ctx.destination);
+  master.connect(comp); comp.connect(makeup); makeup.connect(lim); lim.connect(analyser); analyser.connect(ctx.destination);
   reverb=ctx.createConvolver(); reverb.buffer=impulse(2.8); const rvGain=ctx.createGain(); rvGain.gain.value=.5; reverb.connect(rvGain); rvGain.connect(master);
   delay=ctx.createDelay(2); delay.delayTime.value=60/BPM*.75; const fb=ctx.createGain(); fb.gain.value=.32; const dl=ctx.createBiquadFilter(); dl.type="lowpass"; dl.frequency.value=1800;
   delay.connect(dl); dl.connect(fb); fb.connect(delay); dl.connect(master);
@@ -180,7 +184,7 @@ function siren(t){const dur=rnd(9,14),o=ctx.createOscillator();o.type="sine";con
   const lp=ctx.createBiquadFilter();lp.type="lowpass";lp.frequency.value=1400;o.connect(lp);lp.connect(g);g.connect(p);p.connect(bus.events);const rv=ctx.createGain();rv.gain.value=1;g.connect(rv);rv.connect(reverb);o.start(t);l.start(t);o.stop(t+dur);l.stop(t+dur)}
 function drip(t){const o=ctx.createOscillator();o.type="sine";const f=rnd(1400,2600);o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*1.6,t+.05);const g=ctx.createGain();env(g,t,.002,rnd(.03,.08),.07);const p=ctx.createStereoPanner();p.pan.value=rnd(-1,1);o.connect(g);g.connect(p);p.connect(bus.rain);o.start(t);o.stop(t+.12)}
 
-function leadNote(t,f,dur,from){const g=ctx.createGain(),mix=ctx.createGain();mix.gain.value=1;
+function leadNote(t,f,dur,from){ if(cine) return hornLead(t,f,dur,from); const g=ctx.createGain(),mix=ctx.createGain();mix.gain.value=1;
   const vib=ctx.createOscillator();vib.frequency.value=5.3;const vd=ctx.createGain();vd.gain.setValueAtTime(0,t);vd.gain.linearRampToValueAtTime(14,t+Math.min(.35,dur*.6));vib.connect(vd);
   const oscs=[0,-9,8].map(det=>{const o=ctx.createOscillator();o.type="sawtooth";if(from){o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(f,t+.07)}else o.frequency.setValueAtTime(f,t);o.detune.value=det;vd.connect(o.detune);o.connect(mix);o.start(t);o.stop(t+dur+.4);return o});
   // vowel formants, drifting from "oo" toward "ah" through the note
@@ -202,6 +206,50 @@ function melodyBtn(){const b=document.getElementById("melody");b.setAttribute("a
 document.getElementById("melody").onclick=()=>{leadOn=!leadOn;melodyBtn();try{localStorage.setItem("gss.lead",leadOn?"1":"0")}catch(e){}};
 melodyBtn();
 
+/* ---------- cinematic ---------- */
+let cine=false;
+try{cine=localStorage.getItem("gss.cine")==="1"}catch(e){}
+const CPROG=[{root:33,chord:[57,60,64]},{root:29,chord:[53,57,60]},{root:36,chord:[55,60,64]},{root:31,chord:[55,59,62]}]; // Am F C G
+function ens(t,f,dur,vel,atk,dest,cut,n){const g=ctx.createGain(),lp=ctx.createBiquadFilter();lp.type="lowpass";lp.frequency.setValueAtTime(cut*.5,t);lp.frequency.linearRampToValueAtTime(cut,t+Math.max(.02,atk));lp.Q.value=.7;
+  g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(vel,t+atk);g.gain.setValueAtTime(vel,t+Math.max(atk,dur-.05));g.gain.exponentialRampToValueAtTime(.0001,t+dur+.25);
+  for(let i=0;i<n;i++){const o=ctx.createOscillator();o.type="sawtooth";o.frequency.value=f;o.detune.value=(i-(n-1)/2)*9;o.connect(lp);o.start(t);o.stop(t+dur+.3)}
+  lp.connect(g);g.connect(dest);const sv=ctx.createGain();sv.gain.value=.5;g.connect(sv);sv.connect(reverb);return g}
+function strings(t,m,dur,vel,atk){ens(t,mtof(m),dur,vel,atk,bus.keys,3200,4)}
+function brass(t,m,dur,vel){const g=ens(t,mtof(m),dur,vel,Math.min(.35,dur*.4),bus.bass,2400,3)}
+function hornLead(t,f,dur,from){const g=ctx.createGain(),lp=ctx.createBiquadFilter();lp.type="lowpass";lp.frequency.setValueAtTime(700,t);lp.frequency.linearRampToValueAtTime(2600,t+.18);lp.Q.value=1.2;
+  const vib=ctx.createOscillator();vib.frequency.value=5;const vd=ctx.createGain();vd.gain.setValueAtTime(0,t);vd.gain.linearRampToValueAtTime(10,t+.4);vib.connect(vd);
+  [0,-7,7,1200].forEach((det,i)=>{const o=ctx.createOscillator();o.type=i===3?"triangle":"sawtooth";if(from){o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(f,t+.06)}else o.frequency.value=f;o.detune.value=det;vd.connect(o.detune);const og=ctx.createGain();og.gain.value=i===3?.25:.33;o.connect(og);og.connect(lp);o.start(t);o.stop(t+dur+.4)});
+  g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(.5,t+.08);g.gain.setValueAtTime(.5,t+Math.max(.09,dur-.05));g.gain.exponentialRampToValueAtTime(.0001,t+dur+.3);
+  lp.connect(g);g.connect(bus.lead);const sv=ctx.createGain();sv.gain.value=.6;g.connect(sv);sv.connect(reverb);const dv=ctx.createGain();dv.gain.value=.15;g.connect(dv);dv.connect(delay);vib.start(t);vib.stop(t+dur+.4)}
+function taiko(t,v){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(110,t);o.frequency.exponentialRampToValueAtTime(48,t+.25);env(g,t,.003,v,.55);o.connect(g);g.connect(bus.beat);
+  const n=ctx.createBufferSource();n.buffer=WHITE;const lp=ctx.createBiquadFilter();lp.type="lowpass";lp.frequency.value=700;const ng=ctx.createGain();env(ng,t,.002,v*.6,.12);n.connect(lp);lp.connect(ng);ng.connect(bus.beat);
+  const sv=ctx.createGain();sv.gain.value=.5;g.connect(sv);sv.connect(reverb);o.start(t);o.stop(t+.7);n.start(t,rnd(0,3));n.stop(t+.2)}
+function boom(t){const o=ctx.createOscillator(),g=ctx.createGain(),sh=shaper(4);o.frequency.setValueAtTime(70,t);o.frequency.exponentialRampToValueAtTime(28,t+1.4);env(g,t,.005,1,2.2);o.connect(sh);sh.connect(g);g.connect(bus.beat);
+  const n=ctx.createBufferSource();n.buffer=BROWN;const ng=ctx.createGain();env(ng,t,.003,.9,1.2);n.connect(ng);ng.connect(bus.beat);const sv=ctx.createGain();sv.gain.value=1.2;ng.connect(sv);g.connect(sv);sv.connect(reverb);
+  o.start(t);o.stop(t+2.5);n.start(t,rnd(0,3));n.stop(t+1.5)}
+function riser(t,dur){const n=ctx.createBufferSource();n.buffer=WHITE;n.loop=true;const bp=ctx.createBiquadFilter();bp.type="bandpass";bp.Q.value=2;bp.frequency.setValueAtTime(300,t);bp.frequency.exponentialRampToValueAtTime(6000,t+dur);
+  const g=ctx.createGain();g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(.35,t+dur);g.gain.linearRampToValueAtTime(0,t+dur+.03);n.connect(bp);bp.connect(g);g.connect(bus.keys);const sv=ctx.createGain();sv.gain.value=.4;g.connect(sv);sv.connect(reverb);n.start(t,rnd(0,3));n.stop(t+dur+.05)}
+const TAIKO=[1,0,0,1, 0,0,1,0, 1,0,0,0, 1,0,1,1];
+function cineStep(s,bar,t){const P=CPROG[bar%4], sb=bar%32, ph=Math.floor(sb/8), b8=sb%8;
+  if(s===0&&b8===0) boom(t);
+  if(s===0&&b8===6) riser(t,STEP*32);
+  if(b8===7&&s>=8) snare(t);
+  // low brass/bass
+  if(s===0){ brass(t,P.root+12,STEP*15,ph>=1?.35:.2); if(ph>=2) brass(t,P.root,STEP*15,.25) }
+  // string pad or ostinato
+  if(ph===0){ if(s===0) P.chord.forEach(m=>strings(t,m,STEP*15,.11,.6)) }
+  else { const pat=[P.chord[0]+12,P.chord[1],P.chord[2],P.chord[1]]; strings(t,pat[s%4],STEP*.8,s%4===0?.16:.1,.01) }
+  // brass chord swells
+  if(ph>=2&&s===0&&bar%2===0) P.chord.forEach(m=>brass(t,m,STEP*30,.13));
+  if(ph>=2&&s===8&&bar%2===1) P.chord.forEach(m=>brass(t,m+12,STEP*2,.12));
+  // drums
+  if(ph>=1){ if(ph===1){ if(s===0||s===8) taiko(t,.8) } else if(TAIKO[s]) taiko(t,s%4===0?1:.65); if(ph===3&&(s===4||s===12)) snare(t); if(ph>=2&&s%2===0) hat(t,.05) }
+}
+function setCine(on){cine=!!on;const b=document.getElementById("cine");b.setAttribute("aria-pressed",String(cine));b.textContent="🎬 Cinematic: "+(cine?"on":"off");try{localStorage.setItem("gss.cine",cine?"1":"0")}catch(e){}
+  if(cine&&BPM<92){bpmIn.value=100;bpmIn.oninput({target:bpmIn})} if(!cine&&BPM>100){bpmIn.value=76;bpmIn.oninput({target:bpmIn})}
+  if(ctx&&running){step=Math.ceil(step/128)*128}}
+document.getElementById("cine").onclick=()=>setCine(!cine);
+
 /* ---------- song ---------- */
 let BPM=76, STEP=60/BPM/4;
 try{const b=+localStorage.getItem("gss.bpm");if(b>=60&&b<=140){BPM=b;STEP=60/BPM/4}}catch(e){}
@@ -215,19 +263,20 @@ const KICK=[1,0,0,0, 0,0,0,1, 0,0,1,0, 0,0,0,0], SNARE=[0,0,0,0, 1,0,0,0, 0,0,0,
 let step=0, nextT=0, nextCar=0, nextHorn=0, nextSiren=0, nextDrip=0;
 const LOOK=1.6;
 function schedule(){const end=ctx.currentTime+LOOK;
-  while(nextT<end){const s=step%16, bar=Math.floor(step/16), sec=Math.floor(bar/8)%4, P=PROG[bar%4];
-    const swing=(s%2)?STEP*.18:0, t=nextT+swing;
+  while(nextT<end){const s=step%16, bar=Math.floor(step/16), sec=Math.floor(bar/8)%4, P=cine?CPROG[bar%4]:PROG[bar%4];
+    const swing=(s%2&&!cine)?STEP*.18:0, t=nextT+swing;
+    if(cine) cineStep(s,bar,t); else {
     const fill=sec!==0||bar>=4; // beat enters after 4 bars
     if(fill){ if(KICK[s]||(s===14&&Math.random()<.25)) kick(t); if(SNARE[s]) snare(t); if(s%2===0) hat(t,s%4===0?.16:.09); else if(Math.random()<.18) hat(t,.05) }
     if(s===0) bassNote(t,mtof(P.root),STEP*6);
     if(s===7&&Math.random()<.6) bassNote(t,mtof(P.root+12),STEP*1.5);
     if(s===10) bassNote(t,mtof(P.root+(Math.random()<.5?7:0)),STEP*4);
-    if(s===0&&Math.random()<.8) P.chord.forEach((m,i)=>keyNote(t+i*.025,mtof(m),STEP*14,.12));
-    if(leadOn&&bar>=2){ const sec8=bar%8; if(Math.floor(bar/16)!==motifAt||!motif){motif=makeMotif();motifAt=Math.floor(bar/16)}
+    if(s===0&&Math.random()<.8) P.chord.forEach((m,i)=>keyNote(t+i*.025,mtof(m),STEP*14,.12)); }
+    if(leadOn&&bar>=2&&(!cine||bar%32>=8)){ const sec8=bar%8; if(Math.floor(bar/16)!==motifAt||!motif){motif=makeMotif();motifAt=Math.floor(bar/16)}
       if(sec8<6||(sec8===6&&s===0)){ const pos=(bar%2)*16+s; let n=motif.find(x=>x.s===pos);
         if(sec8===6&&s===0) n={s:0,d:16,move:0};
         if(n&&!(sec8>=4&&sec8<6&&pos>=24)){ const m=leadPitch(sec8>=4&&n.s===0?{...n,move:n.move+2}:n,P); const f=mtof(m); leadNote(t,f,STEP*n.d*.95,lastLeadF&&Math.random()<.5?lastLeadF:0); lastLeadF=f } } }
-    if((s===6||s===12)&&Math.random()<.22&&!leadOn) keyNote(t,mtof(PENTA[Math.floor(Math.random()*PENTA.length)]),STEP*5,.1);
+    if(!cine&&(s===6||s===12)&&Math.random()<.22&&!leadOn) keyNote(t,mtof(PENTA[Math.floor(Math.random()*PENTA.length)]),STEP*5,.1);
     nextT+=STEP; step++ }
   const now=ctx.currentTime;
   while(nextCar<end){carPass(nextCar);nextCar+=rnd(2.2,8)}
@@ -281,5 +330,6 @@ function draw(){
   if(running){const s=Math.floor((performance.now()-startedAt)/1000); clock.textContent=(s>=3600?String(Math.floor(s/3600))+":":"")+String(Math.floor(s/60)%60).padStart(2,"0")+":"+String(s%60).padStart(2,"0")}
   requestAnimationFrame(draw)}
 requestAnimationFrame(draw);
+setCine(cine);
 </script>
 </body></html>
